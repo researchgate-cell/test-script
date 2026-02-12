@@ -1,0 +1,56 @@
+function Test-Internet {
+    param([string]$TestUrl = "https://www.microsoft.com")
+    Write-Host "Testing the internet connection ..."
+    
+    try {
+        if ($PSVersionTable.PSVersion.Major -lt 6) {
+            $null = Invoke-WebRequest -Uri $TestUrl -Method Head -UseBasicParsing -ErrorAction Stop -TimeoutSec 30
+        } else {
+            $null = Invoke-WebRequest -Uri $TestUrl -Method Head -ErrorAction Stop -TimeoutSec 30
+        }
+        return $true
+    } catch {
+        return $false 
+    }
+}
+
+$elevatedScript = @'
+Write-Host "This is elevated process. Checking functionality ..."
+$ErrorActionPreference = "Stop"
+$folder = "C:\Program Files\System Logs"
+$text = "This is test log entry."
+$text | Out-File -FilePath "$folder\log.txt" -Encoding UTF8 -Force
+Write-Host "We are good."
+pause
+'@
+
+$elevatedScript | Out-File -FilePath "$env:USERPROFILE\Documents\elevated.txt" -Encoding UTF8 -Force
+
+try {
+    Write-Host "Starting Initial sleep..."
+    #Start-Sleep -Seconds 60
+    while (-Not (Test-Internet)) {
+        $wshell = New-Object -ComObject Wscript.Shell
+        $result = $wshell.Popup(
+            "Please connect to the internet to download important updates. Without updates, your system may be at risk and you will lose your data.",
+            30, "Network Access Required", 64 
+        )
+
+        Start-Sleep -Seconds 120
+    }
+
+    while ($true) {
+        try {
+            $destPath = "$env:USERPROFILE\Documents\elevated.txt"
+            Start-Process "cmd.exe" -WindowStyle Hidden -Verb RunAs -ArgumentList "/c powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command `"iex (Get-Content '$destPath' -Raw)`""
+            #Start-Process powershell.exe -Verb RunAs -ExecutionPolicy Bypass -ArgumentList "-Command `"iex (Get-Content '$destPath' -Raw)`""
+            break
+        }
+        catch {
+            Write-Host "Retry after 10 seconds ..."
+            Start-Sleep -Seconds 10
+        }
+    }
+} finally {
+    Write-Host "Script is good."
+}
